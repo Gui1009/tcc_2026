@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+button,
+a {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  button,
+  a {
+    min-height: 44px;
+  }
+}

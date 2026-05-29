@@ -1,0 +1,161 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Usuario {
+  id    Int    @id @default(autoincrement())
+  nome  String
+  email String @unique
+  senha String
+  tipo  String
+
+   criadoEm     DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  paciente  Paciente?
+  psicologo Psicologo?
+  solicitacoesPsicologo SolicitacaoPsicologo[]
+  casosEnviados CasoPsicologico[]
+  conversasPaciente ConversaChat[]
+  mensagensEnviadas MensagemChat[]
+}
+
+model Paciente {
+  id                Int    @id @default(autoincrement())
+  idade             Int
+  descricaoProblema String
+
+  usuarioId Int     @unique
+  usuario   Usuario @relation(fields: [usuarioId], references: [id])
+
+  consultas Consulta[] @relation("PacienteConsultas")
+}
+
+model Psicologo {
+  id            Int    @id @default(autoincrement())
+  especialidade String
+  experiencia   Int
+  crp           String?
+  biografia     String?
+  fotoUrl       String?
+  visivel       Boolean @default(true)
+
+  usuarioId Int     @unique
+  usuario   Usuario @relation(fields: [usuarioId], references: [id])
+
+  consultas Consulta[] @relation("PsicologoConsultas")
+  agenda    Agenda?
+  postagens PostagemPsicologo[]
+  casos     CasoPsicologico[]
+  relatorios RelatorioPsicologico[]
+  conversas ConversaChat[]
+}
+
+model ConversaChat {
+  id          Int      @id @default(autoincrement())
+  criadoEm    DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  pacienteUsuarioId Int
+  pacienteUsuario   Usuario @relation(fields: [pacienteUsuarioId], references: [id])
+
+  psicologoId Int
+  psicologo   Psicologo @relation(fields: [psicologoId], references: [id])
+
+  mensagens MensagemChat[]
+
+  @@unique([pacienteUsuarioId, psicologoId])
+}
+
+model MensagemChat {
+  id       Int      @id @default(autoincrement())
+  texto    String   @db.Text
+  criadoEm DateTime @default(now())
+
+  conversaId Int
+  conversa   ConversaChat @relation(fields: [conversaId], references: [id])
+
+  autorUsuarioId Int
+  autorUsuario   Usuario @relation(fields: [autorUsuarioId], references: [id])
+}
+
+model CasoPsicologico {
+  id          Int      @id @default(autoincrement())
+  titulo      String
+  descricao   String   @db.Text
+  urgencia    String
+  status      String   @default("pendente")
+  criadoEm    DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  pacienteUsuarioId Int
+  pacienteUsuario   Usuario @relation(fields: [pacienteUsuarioId], references: [id])
+
+  psicologoId Int
+  psicologo   Psicologo @relation(fields: [psicologoId], references: [id])
+}
+
+model RelatorioPsicologico {
+  id          Int      @id @default(autoincrement())
+  paciente    String
+  titulo      String
+  prioridade  String
+  conteudo    String   @db.Text
+  criadoEm    DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  psicologoId Int
+  psicologo   Psicologo @relation(fields: [psicologoId], references: [id])
+}
+
+model PostagemPsicologo {
+  id          Int      @id @default(autoincrement())
+  titulo      String
+  conteudo    String
+  arquivoUrl  String?
+  arquivoTipo String?
+  criadoEm    DateTime @default(now())
+  atualizadoEm DateTime @updatedAt
+
+  psicologoId Int
+  psicologo   Psicologo @relation(fields: [psicologoId], references: [id])
+}
+
+model Consulta {
+  id     Int      @id @default(autoincrement())
+  data   DateTime
+  status String
+
+  pacienteId  Int
+  psicologoId Int
+
+  paciente  Paciente  @relation("PacienteConsultas", fields: [pacienteId], references: [id])
+  psicologo Psicologo @relation("PsicologoConsultas", fields: [psicologoId], references: [id])
+}
+
+model Agenda {
+  id              Int    @id @default(autoincrement())
+  disponibilidade String
+
+  psicologoId Int       @unique
+  psicologo   Psicologo @relation(fields: [psicologoId], references: [id])
+}
+
+model SolicitacaoPsicologo {
+  id            Int      @id @default(autoincrement())
+  especialidade String
+  experiencia   Int
+  crp           String
+  biografia     String
+  status        String   @default("pendente")
+  criadoEm      DateTime @default(now())
+  atualizadoEm  DateTime @updatedAt
+
+  usuarioId Int
+  usuario   Usuario @relation(fields: [usuarioId], references: [id])
+}
