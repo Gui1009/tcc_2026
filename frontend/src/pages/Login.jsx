@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
 import api from "../services/api"
+import { desativarNotificacoes } from "../services/notificacoes"
 
 export default function Login() {
 
@@ -9,6 +10,7 @@ export default function Login() {
   const [email, setEmail] = useState("")
   const [senha, setSenha] = useState("")
   const [erro, setErro] = useState("")
+  const [carregando, setCarregando] = useState(false)
 
   async function logar(e) {
     e.preventDefault()
@@ -21,11 +23,14 @@ export default function Login() {
     }
 
     try {
+      setCarregando(true)
       const response = await api.post("/auth/login", {
         email,
         senha
       })
 
+      const anterior = JSON.parse(localStorage.getItem("usuario") || "null")
+      if (anterior?.id !== response.data.usuario.id) await desativarNotificacoes().catch(() => {})
       localStorage.setItem(
         "usuario",
         JSON.stringify(response.data.usuario)
@@ -51,6 +56,8 @@ export default function Login() {
 
     } catch (error) {
       setErro(error.response?.data?.mensagem || "Erro ao realizar login.")
+    } finally {
+      setCarregando(false)
     }
   }
 
@@ -85,9 +92,10 @@ export default function Login() {
 
           <button
             type="submit"
-            className="bg-indigo-600 text-white min-h-12 text-lg mt-2 flex items-center justify-center px-4 rounded-sm font-medium transition-all duration-200 hover:bg-indigo-700 hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+            disabled={carregando}
+            className="bg-indigo-600 text-white min-h-12 text-lg mt-2 flex items-center justify-center px-4 rounded-sm font-medium transition-all duration-200 hover:bg-indigo-700 hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0 focus:outline-none focus:ring-2 focus:ring-indigo-300 disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            login
+            {carregando ? "entrando..." : "login"}
           </button>
 
           <button

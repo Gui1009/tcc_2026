@@ -1,0 +1,9 @@
+{
+  "id": "/", "name": "Agenda de Atendimento", "short_name": "Agenda",
+  "lang": "pt-BR", "start_url": "/agenda", "scope": "/",
+  "display": "standalone", "theme_color": "#4f46e5", "background_color": "#ffffff",
+  "icons": [
+    { "src": "/agenda-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/agenda-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

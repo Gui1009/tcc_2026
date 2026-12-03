@@ -1,4 +1,5 @@
 import prisma from "../prisma/cliente.js"
+import { textoValido } from "../utils/validacao.js"
 
 function tratarErroServidor(res, mensagemPadrao) {
   return (error) => {
@@ -28,8 +29,13 @@ async function buscarPerfil(req, res) {
 export async function criarRelatorio(req, res) {
   try {
     const { paciente, titulo, prioridade, conteudo } = req.body
-    const perfil = await buscarPerfil(req, res)
     const prioridadesPermitidas = ["Baixa", "Media", "Alta", "Urgente"]
+
+    if (req.usuario.tipo !== "psicologo") {
+      return res.status(403).json({ mensagem: "Apenas psicologos podem criar relatorios." })
+    }
+
+    const perfil = await buscarPerfil(req, res)
 
     if (!perfil) return
 
@@ -39,6 +45,14 @@ export async function criarRelatorio(req, res) {
 
     if (!prioridadesPermitidas.includes(prioridade)) {
       return res.status(400).json({ mensagem: "Prioridade invalida." })
+    }
+
+    if (
+      !textoValido(paciente, { min: 2, max: 120 }) ||
+      !textoValido(titulo, { min: 3, max: 120 }) ||
+      !textoValido(conteudo, { min: 10, max: 5000 })
+    ) {
+      return res.status(400).json({ mensagem: "Informe paciente, titulo e conteudo validos." })
     }
 
     const relatorio = await prisma.relatorioPsicologico.create({
@@ -95,6 +109,14 @@ export async function atualizarRelatorio(req, res) {
 
     if (!prioridadesPermitidas.includes(prioridade)) {
       return res.status(400).json({ mensagem: "Prioridade invalida." })
+    }
+
+    if (
+      !textoValido(paciente, { min: 2, max: 120 }) ||
+      !textoValido(titulo, { min: 3, max: 120 }) ||
+      !textoValido(conteudo, { min: 10, max: 5000 })
+    ) {
+      return res.status(400).json({ mensagem: "Informe paciente, titulo e conteudo validos." })
     }
 
     const relatorio = await prisma.relatorioPsicologico.findUnique({

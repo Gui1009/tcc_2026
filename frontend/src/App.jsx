@@ -1,8 +1,10 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom"
 import Agenda from "./pages/Agenda"
+import Indicadores from "./pages/Indicadores"
 import AguardandoAprovacao from "./pages/AguardandoAprovacao"
 import CadastroProfissional from "./pages/CadastroProfissional"
 import Chat from "./pages/Chat"
+import Conta from "./pages/Conta"
 import DescricaoCaso from "./pages/DescricaoCaso"
 import Login from "./pages/Login"
 import AdminHome from "./pages/AdminHome"
@@ -26,13 +28,18 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/cadastro" element={<Cadastro />} />
         <Route path="/cadastro-profissional" element={<CadastroProfissional />} />
+        <Route path="/conta" element={<Conta />} />
         <Route path="/aguardando-aprovacao" element={<AguardandoAprovacao />} />
         <Route path="/paciente" element={<PacienteHome />} />
         <Route path="/psicologos" element={<Psicologos />} />
         <Route path="/psicologos/:id" element={<PerfilPsicologo />} />
         <Route path="/descricao-caso/:psicologoId" element={<DescricaoCaso />} />
+        <Route path="/chat" element={<Chat />} />
+        <Route path="/mensagens" element={<PsicologoMensagens />} />
         <Route path="/chat/conversa/:conversaId" element={<Chat />} />
         <Route path="/chat/:psicologoId" element={<Chat />} />
+        <Route path="/agenda" element={<Agenda />} />
+        <Route path="/indicadores" element={<Indicadores />} />
         <Route path="/agenda/:psicologoId" element={<Agenda />} />
         <Route path="/psicologo" element={<PsicologoHome />} />
         <Route path="/psicologo/casos" element={<PsicologoCasos />} />

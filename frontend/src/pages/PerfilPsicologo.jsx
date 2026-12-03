@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from "react"
 import { Link, Navigate, useParams } from "react-router-dom"
-import { ArrowLeft, Calendar, FileText, MessageCircle, Trash2, User } from "lucide-react"
+import { ArrowLeft, Calendar, FileText, MessageCircle, Trash2 } from "lucide-react"
 import api from "../services/api"
+import LoadingState from "../components/LoadingState"
+import UserAvatar from "../components/UserAvatar"
+import UserAvatarLink from "../components/UserAvatarLink"
 
 function urlArquivo(caminho) {
   if (!caminho) return ""
@@ -47,7 +50,7 @@ export default function PerfilPsicologo() {
   }
 
   if (!psicologo) {
-    return null
+    return <LoadingState texto="Carregando perfil..." />
   }
 
   async function excluirPostagem(postagemId) {
@@ -81,20 +84,14 @@ export default function PerfilPsicologo() {
             <ArrowLeft size={18} />
             Sair
           </Link>
-          <User size={56} />
+          <UserAvatarLink usuario={usuario} size={56} />
         </div>
       </header>
 
       <section className="p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-10">
         <div>
           <div className="flex flex-col sm:flex-row sm:items-center gap-6 mb-8">
-            <div className="w-28 h-28 shrink-0 rounded-full border border-indigo-200 flex items-center justify-center overflow-hidden">
-              {psicologo.fotoUrl ? (
-                <img src={urlArquivo(psicologo.fotoUrl)} alt={psicologo.usuario.nome} className="w-full h-full object-cover" />
-              ) : (
-                <User size={68} className="text-indigo-600" />
-              )}
-            </div>
+            <UserAvatar usuario={{ ...psicologo.usuario, fotoUrl: psicologo.fotoUrl }} size={112} className="shrink-0" />
             <div>
               <h2 className="text-3xl sm:text-4xl font-bold text-indigo-600">{psicologo.usuario.nome}</h2>
               <p className="font-bold text-gray-600 mt-2">{psicologo.especialidade}</p>
@@ -134,32 +131,30 @@ export default function PerfilPsicologo() {
           </div>
         </div>
 
-        <aside className="border border-indigo-200 rounded-xl p-6 h-fit">
-          <h3 className="text-2xl font-bold text-indigo-600 mb-6">Acoes</h3>
+        <aside className="w-fit max-w-full self-start bg-indigo-600 text-white rounded-2xl p-6 sm:p-8">
+          <h3 className="text-3xl font-bold mb-8">Menu</h3>
 
-          <div className="flex flex-col gap-4">
-            <Link
-              to={`/descricao-caso/${psicologo.id}`}
-              className="bg-indigo-600 text-white px-5 py-3 rounded-lg font-bold flex items-center justify-center gap-3"
-            >
-              <FileText />
-              Descrever caso
-            </Link>
-            <Link
-              to={`/chat/${psicologo.id}`}
-              className="border border-indigo-300 text-indigo-600 px-5 py-3 rounded-lg font-bold flex items-center justify-center gap-3"
-            >
-              <MessageCircle />
-              Iniciar chat
-            </Link>
-            <Link
-              to={`/agenda/${psicologo.id}`}
-              className="border border-indigo-300 text-indigo-600 px-5 py-3 rounded-lg font-bold flex items-center justify-center gap-3"
-            >
-              <Calendar />
-              Ver agenda
-            </Link>
-          </div>
+          <Link
+            to={`/descricao-caso/${psicologo.id}`}
+            className="border-t border-indigo-300 py-6 flex items-center gap-4"
+          >
+            <FileText />
+            Descrever caso
+          </Link>
+          <Link
+            to={`/chat/${psicologo.id}`}
+            className="border-t border-indigo-300 py-6 flex items-center gap-4"
+          >
+            <MessageCircle />
+            Bate-papo
+          </Link>
+          <Link
+            to={`/agenda/${psicologo.id}`}
+            className="border-t border-indigo-300 py-6 flex items-center gap-4"
+          >
+            <Calendar />
+            Agenda
+          </Link>
         </aside>
       </section>
     </main>

@@ -13,6 +13,7 @@ model Usuario {
   email String @unique
   senha String
   tipo  String
+  fotoUrl String?
 
    criadoEm     DateTime @default(now())
   atualizadoEm DateTime @updatedAt
@@ -23,6 +24,9 @@ model Usuario {
   casosEnviados CasoPsicologico[]
   conversasPaciente ConversaChat[]
   mensagensEnviadas MensagemChat[]
+  logsAdministrativos LogAdministrativo[]
+  agendamentos Agendamento[]
+  inscricoesPush InscricaoPush[]
 }
 
 model Paciente {
@@ -54,6 +58,7 @@ model Psicologo {
   casos     CasoPsicologico[]
   relatorios RelatorioPsicologico[]
   conversas ConversaChat[]
+  agendamentos Agendamento[]
 }
 
 model ConversaChat {
@@ -76,12 +81,19 @@ model MensagemChat {
   id       Int      @id @default(autoincrement())
   texto    String   @db.Text
   criadoEm DateTime @default(now())
+  clientId String? @db.VarChar(64)
+  lidaEm DateTime?
+  pushEnviado Boolean @default(true)
 
   conversaId Int
   conversa   ConversaChat @relation(fields: [conversaId], references: [id])
 
   autorUsuarioId Int
   autorUsuario   Usuario @relation(fields: [autorUsuarioId], references: [id])
+  @@unique([conversaId, autorUsuarioId, clientId])
+  @@index([conversaId, id])
+  @@index([conversaId, lidaEm])
+  @@index([pushEnviado, criadoEm])
 }
 
 model CasoPsicologico {
@@ -140,10 +152,36 @@ model Consulta {
 
 model Agenda {
   id              Int    @id @default(autoincrement())
-  disponibilidade String
+  disponibilidade String @db.Text
 
   psicologoId Int       @unique
   psicologo   Psicologo @relation(fields: [psicologoId], references: [id])
+}
+
+model Agendamento {
+  id Int @id @default(autoincrement())
+  data DateTime
+  status String @default("agendado")
+  criadoEm DateTime @default(now())
+  slotPsicologo String? @unique
+  slotPaciente String? @unique
+  confirmacaoEnviada Boolean @default(false)
+  lembreteEnviado Boolean @default(false)
+  pacienteUsuarioId Int
+  pacienteUsuario Usuario @relation(fields: [pacienteUsuarioId], references: [id])
+  psicologoId Int
+  psicologo Psicologo @relation(fields: [psicologoId], references: [id])
+  @@index([status, data])
+}
+
+model InscricaoPush {
+  id Int @id @default(autoincrement())
+  endpoint String @db.Text
+  endpointHash String @unique @db.VarChar(64)
+  p256dh String
+  auth String
+  usuarioId Int
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 }
 
 model SolicitacaoPsicologo {
@@ -158,4 +196,16 @@ model SolicitacaoPsicologo {
 
   usuarioId Int
   usuario   Usuario @relation(fields: [usuarioId], references: [id])
+}
+
+model LogAdministrativo {
+  id         Int      @id @default(autoincrement())
+  acao       String
+  alvoTipo   String?
+  alvoId     Int?
+  descricao  String   @db.Text
+  criadoEm   DateTime @default(now())
+
+  adminUsuarioId Int?
+  adminUsuario   Usuario? @relation(fields: [adminUsuarioId], references: [id], onDelete: SetNull)
 }

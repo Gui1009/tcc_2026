@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useState } from "react"
 import { Link, Navigate } from "react-router-dom"
-import { ArrowLeft, Search, User } from "lucide-react"
+import { ArrowLeft, Search } from "lucide-react"
 import api from "../services/api"
-
-function urlArquivo(caminho) {
-  if (!caminho) return ""
-  return `http://localhost:3000${caminho}`
-}
+import UserAvatar from "../components/UserAvatar"
+import UserAvatarLink from "../components/UserAvatarLink"
 
 export default function Psicologos() {
   const usuario = JSON.parse(localStorage.getItem("usuario"))
@@ -57,7 +54,7 @@ export default function Psicologos() {
             <ArrowLeft size={18} />
             Sair
           </Link>
-          <User size={56} />
+          <UserAvatarLink usuario={usuario} size={56} />
         </div>
       </header>
 
@@ -78,13 +75,7 @@ export default function Psicologos() {
               key={psicologo.id}
               className="border border-indigo-200 rounded-xl p-6"
             >
-              <div className="w-20 h-20 rounded-full border border-indigo-100 overflow-hidden flex items-center justify-center mb-4">
-                {psicologo.fotoUrl ? (
-                  <img src={urlArquivo(psicologo.fotoUrl)} alt={psicologo.usuario.nome} className="w-full h-full object-cover" />
-                ) : (
-                  <User size={48} className="text-indigo-600" />
-                )}
-              </div>
+              <UserAvatar usuario={{ ...psicologo.usuario, fotoUrl: psicologo.fotoUrl }} size={80} className="mb-4" />
               <h2 className="text-2xl font-bold text-indigo-600">{psicologo.usuario.nome}</h2>
               <p className="font-bold text-gray-600 mt-2">{psicologo.especialidade}</p>
               <p className="text-gray-500 mt-2">{psicologo.biografia}</p>

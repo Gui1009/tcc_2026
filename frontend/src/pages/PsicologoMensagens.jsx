@@ -1,117 +1,48 @@
 import { useCallback, useEffect, useState } from "react"
 import { Link, Navigate } from "react-router-dom"
-import { ArrowLeft, MessageCircle, Search } from "lucide-react"
+import { MessageCircle } from "lucide-react"
 import api from "../services/api"
-
-function ultimaMensagem(conversa) {
-  return conversa.mensagens[conversa.mensagens.length - 1]
-}
-
-function formatarData(data) {
-  return new Date(data).toLocaleDateString("pt-BR")
-}
+import UserAvatar from "../components/UserAvatar"
+import { ativarNotificacoes } from "../services/notificacoes"
 
 export default function PsicologoMensagens() {
-  const usuario = JSON.parse(localStorage.getItem("usuario"))
+  const usuario = JSON.parse(localStorage.getItem("usuario") || "null")
   const [conversas, setConversas] = useState([])
   const [busca, setBusca] = useState("")
   const [erro, setErro] = useState("")
-
-  const carregarConversas = useCallback(async () => {
-    try {
-      const response = await api.get("/auth/chats")
-      setConversas(response.data)
-    } catch (error) {
-      setErro(error.response?.data?.mensagem || "Erro ao carregar mensagens.")
-    }
+  const [aviso, setAviso] = useState("")
+  const [carregando, setCarregando] = useState(true)
+  const permitido = ["psicologo", "paciente", "candidato"].includes(usuario?.tipo)
+  const profissional = usuario?.tipo === "psicologo"
+  const carregar = useCallback(async () => {
+    try { const { data } = await api.get("/auth/chats", { timeout: 10000 }); setConversas(data); setErro("") }
+    catch (error) { setErro(error.response?.data?.mensagem || "Não foi possível carregar suas conversas."); if ([401,403].includes(error.response?.status)) setConversas([]) }
+    finally { setCarregando(false) }
   }, [])
-
   useEffect(() => {
-    if (["psicologo", "admin"].includes(usuario?.tipo)) {
-      const primeiraCarga = setTimeout(carregarConversas, 0)
-      const timer = setInterval(carregarConversas, 8000)
-
-      return () => {
-        clearTimeout(primeiraCarga)
-        clearInterval(timer)
-      }
-    }
-
-    return undefined
-  }, [carregarConversas, usuario?.tipo])
-
-  if (!usuario || !["psicologo", "admin"].includes(usuario.tipo)) {
-    return <Navigate to="/login" />
-  }
-
-  const conversasFiltradas = conversas.filter((conversa) =>
-    conversa.pacienteUsuario.nome.toLowerCase().includes(busca.toLowerCase())
-  )
-
-  return (
-    <main className="min-h-screen bg-white">
-      <header className="min-h-28 bg-indigo-600 text-white flex items-center justify-between gap-4 px-6 py-6 sm:px-10">
-        <div>
-          <h1 className="text-3xl font-bold">Mensagens</h1>
-          <p className="font-bold">{usuario.nome}</p>
-        </div>
-        <div className="flex items-center gap-4">
-          <Link
-            to={usuario.tipo === "admin" ? "/admin" : "/psicologo"}
-            className="border border-white text-white px-4 py-2 rounded-lg font-bold flex items-center justify-center gap-2 transition-all duration-200 hover:bg-white hover:text-indigo-600 active:scale-95"
-          >
-            <ArrowLeft size={18} />
-            Sair
-          </Link>
-          <MessageCircle size={56} />
-        </div>
-      </header>
-
-      <section className="p-6 sm:p-10">
-        <label className="border border-indigo-200 rounded-lg px-4 py-3 flex items-center gap-3 max-w-xl mb-8">
-          <Search size={20} className="text-indigo-600" />
-          <input
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar paciente"
-            className="outline-none w-full text-indigo-600"
-          />
-        </label>
-
-        {erro && <p className="text-red-600 font-bold mb-4">{erro}</p>}
-        {conversasFiltradas.length === 0 && (
-          <p className="text-gray-600 font-bold">Nenhuma conversa encontrada.</p>
-        )}
-
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-          {conversasFiltradas.map((conversa) => {
-            const mensagem = ultimaMensagem(conversa)
-
-            return (
-              <Link
-                key={conversa.id}
-                to={`/chat/conversa/${conversa.id}`}
-                className="border border-indigo-100 rounded-lg p-5 transition-all duration-200 hover:border-indigo-400 hover:shadow-md"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <h2 className="text-xl font-bold text-indigo-600">
-                      {conversa.pacienteUsuario.nome}
-                    </h2>
-                    <p className="text-gray-500 mt-1">{conversa.pacienteUsuario.email}</p>
-                  </div>
-                  <span className="text-sm font-bold text-gray-400">
-                    {formatarData(conversa.atualizadoEm)}
-                  </span>
-                </div>
-                <p className="text-gray-600 mt-4">
-                  {mensagem ? mensagem.texto : "Conversa iniciada, sem mensagens ainda."}
-                </p>
-              </Link>
-            )
-          })}
-        </div>
-      </section>
-    </main>
-  )
+    if (!permitido) return
+    const inicial = setTimeout(carregar, 0)
+    const timer = setInterval(() => { if (document.visibilityState === "visible") carregar() }, 8000)
+    window.addEventListener("focus", carregar)
+    return () => { clearTimeout(inicial); clearInterval(timer); window.removeEventListener("focus", carregar) }
+  }, [carregar, permitido])
+  if (!usuario) return <Navigate to="/login" />
+  if (!permitido) return <Navigate to="/admin" />
+  const outro = conversa => profissional ? conversa.pacienteUsuario : conversa.psicologo.usuario
+  const filtradas = conversas.filter(c => outro(c).nome.toLowerCase().includes(busca.toLowerCase()))
+  return <main className="min-h-screen bg-slate-50">
+    <header className="bg-indigo-600 text-white p-6 sm:px-10 flex justify-between gap-4 items-center"><div><h1 className="text-3xl font-bold">Conversas</h1><p>Suas mensagens com {profissional ? "pacientes" : "psicólogos"}</p></div><Link className="border rounded-lg p-3" to={profissional ? "/psicologo" : "/paciente"}>Voltar ao painel</Link></header>
+    <section className="max-w-5xl mx-auto p-6">
+      <div className="flex flex-wrap gap-3 mb-6"><input aria-label="Buscar conversa" placeholder="Buscar por nome" className="rounded-lg border p-3 flex-1" value={busca} onChange={e => setBusca(e.target.value)} /><button className="rounded-lg border border-indigo-200 text-indigo-700 p-3" onClick={async () => { try { await ativarNotificacoes(); setAviso("Notificações ativadas neste aparelho.") } catch (error) { setAviso(error.response?.data?.mensagem || error.message) } }}>Ativar avisos no celular</button></div>
+      {aviso && <p role="status" className="mb-4 text-indigo-700">{aviso}</p>}
+      {erro && <p role="alert" className="mb-4 text-red-700">{erro}</p>}
+      {carregando && <p role="status">Carregando conversas…</p>}
+      {!carregando && !filtradas.length && <div className="text-center p-10 text-slate-500"><MessageCircle className="mx-auto mb-3" /><p>Nenhuma conversa encontrada.</p>{!profissional && <Link className="text-indigo-700 underline" to="/paciente">Abrir um acompanhamento para conversar</Link>}</div>}
+      <div className="grid md:grid-cols-2 gap-4">{filtradas.map(c => <Link key={c.id} to={`/chat/conversa/${c.id}`} className="bg-white border border-indigo-100 rounded-xl p-5 hover:border-indigo-400">
+        <div className="flex items-center gap-3"><UserAvatar usuario={outro(c)} size={44} /><h2 className="font-bold text-indigo-700 flex-1">{outro(c).nome}</h2>{c.naoLidas > 0 && <span aria-label={`${c.naoLidas} mensagens não lidas`} className="bg-indigo-600 text-white rounded-full px-3 py-1 text-sm">{c.naoLidas}</span>}</div>
+        <p className="mt-3 text-slate-600 line-clamp-2 whitespace-pre-wrap break-words">{c.mensagens[0]?.texto || "Conversa iniciada. Envie uma mensagem."}</p>
+        <p className="mt-2 text-xs text-slate-500">{new Date(c.atualizadoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</p>
+      </Link>)}</div>
+    </section>
+  </main>
 }

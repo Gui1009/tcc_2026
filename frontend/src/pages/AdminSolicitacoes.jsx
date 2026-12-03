@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import { Link, Navigate } from "react-router-dom"
 import { Check, RefreshCw, Search, Shield, Trash2, X } from "lucide-react"
 import api from "../services/api"
+import EmptyState from "../components/EmptyState"
 
 export default function AdminSolicitacoes() {
   const usuario = JSON.parse(localStorage.getItem("usuario"))
@@ -146,8 +147,15 @@ export default function AdminSolicitacoes() {
 
         {erro && <p className="text-red-600 font-bold mb-4">{erro}</p>}
         {mensagem && <p className="text-green-600 font-bold mb-4">{mensagem}</p>}
+        {solicitacoesFiltradas.length === 0 && (
+          <EmptyState
+            icon={Shield}
+            titulo="Nenhuma solicitacao encontrada"
+            texto="Quando houver novos cadastros profissionais, eles aparecerao aqui."
+          />
+        )}
 
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 mt-5">
           {solicitacoesFiltradas.map((solicitacao) => (
             <article
               key={solicitacao.id}

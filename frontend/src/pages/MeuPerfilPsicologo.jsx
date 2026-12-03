@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react"
 import { Link, Navigate } from "react-router-dom"
-import { ArrowLeft, Save, Send, Trash2, User } from "lucide-react"
+import { ArrowLeft, Save, Send, Trash2 } from "lucide-react"
 import api from "../services/api"
+import UserAvatar from "../components/UserAvatar"
+import UserAvatarLink from "../components/UserAvatarLink"
 
 function urlArquivo(caminho) {
   if (!caminho) return ""
@@ -61,7 +63,7 @@ export default function MeuPerfilPsicologo() {
     setErro("")
     setMensagem("")
 
-    if (!especialidade.trim() || !experiencia || !crp.trim() || !biografia.trim()) {
+    if (!especialidade.trim() || !experiencia || !biografia.trim()) {
       setErro("Preencha todos os campos do perfil.")
       return
     }
@@ -76,14 +78,18 @@ export default function MeuPerfilPsicologo() {
       const formData = new FormData()
       formData.append("especialidade", especialidade)
       formData.append("experiencia", experiencia)
-      formData.append("crp", crp)
       formData.append("biografia", biografia)
 
       if (foto) {
         formData.append("foto", foto)
       }
 
-      await api.put("/auth/psicologo/perfil", formData)
+      const response = await api.put("/auth/psicologo/perfil", formData)
+      const usuarioAtualizado = response.data.perfil.usuario
+
+      if (usuarioAtualizado) {
+        localStorage.setItem("usuario", JSON.stringify(usuarioAtualizado))
+      }
 
       setMensagem("Perfil atualizado com sucesso.")
       setFoto(null)
@@ -165,20 +171,14 @@ export default function MeuPerfilPsicologo() {
             <ArrowLeft size={18} />
             Sair
           </Link>
-          <User size={56} />
+          <UserAvatarLink usuario={usuario} size={56} />
         </div>
       </header>
 
       <section className="p-6 sm:p-10 max-w-3xl">
         <form onSubmit={salvarPerfil} className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div className="md:col-span-2 flex flex-col sm:flex-row sm:items-center gap-5">
-            <div className="w-28 h-28 shrink-0 rounded-full border border-indigo-200 flex items-center justify-center overflow-hidden">
-              {fotoAtual ? (
-                <img src={urlArquivo(fotoAtual)} alt={usuario.nome} className="w-full h-full object-cover" />
-              ) : (
-                <User size={58} className="text-indigo-600" />
-              )}
-            </div>
+            <UserAvatar usuario={{ ...usuario, fotoUrl: fotoAtual || usuario.fotoUrl }} size={112} className="shrink-0" />
             <div>
               <p className="text-sm font-bold text-indigo-600 mb-2">Foto do perfil</p>
               <label className="border border-indigo-200 rounded-lg px-4 py-3 cursor-pointer text-indigo-600 font-bold text-center inline-flex">
@@ -220,9 +220,12 @@ export default function MeuPerfilPsicologo() {
             <input
               placeholder="Ex: CRP 18/00000"
               value={crp}
-              onChange={(e) => setCrp(e.target.value)}
-              className="w-full border border-indigo-200 rounded-lg px-4 py-3 outline-none"
+              disabled
+              className="w-full border border-indigo-200 rounded-lg px-4 py-3 outline-none bg-gray-100 text-gray-500 cursor-not-allowed"
             />
+            <p className="text-sm text-gray-500 mt-2">
+              O CRP e validado no cadastro profissional e nao pode ser alterado pelo perfil.
+            </p>
           </label>
 
           <label className="md:col-span-2">

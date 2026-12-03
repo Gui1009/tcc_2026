@@ -1,5 +1,6 @@
 import prisma from "../prisma/cliente.js"
 import bcrypt from "bcrypt"
+import { registrarLogAdministrativo } from "../services/adminLogService.js"
 
 function tratarErroServidor(res, mensagemPadrao) {
   return (error) => {
@@ -163,7 +164,15 @@ export async function aprovarSolicitacaoPsicologo(req, res) {
     }
 
     const solicitacao = await prisma.solicitacaoPsicologo.findUnique({
-      where: { id }
+      where: { id },
+      include: {
+        usuario: {
+          select: {
+            nome: true,
+            email: true
+          }
+        }
+      }
     })
 
     if (!solicitacao) {
@@ -211,6 +220,14 @@ export async function aprovarSolicitacaoPsicologo(req, res) {
       return { usuario, solicitacao: solicitacaoAtualizada }
     })
 
+    await registrarLogAdministrativo({
+      req,
+      acao: "solicitacao_aprovada",
+      alvoTipo: "solicitacao_psicologo",
+      alvoId: id,
+      descricao: `Aprovou solicitacao de psicologo de ${solicitacao.usuario.nome} (${solicitacao.usuario.email}).`
+    })
+
     return res.json({
       mensagem: "Solicitacao aprovada com sucesso.",
       ...resultado
@@ -229,7 +246,15 @@ export async function recusarSolicitacaoPsicologo(req, res) {
     }
 
     const solicitacao = await prisma.solicitacaoPsicologo.findUnique({
-      where: { id }
+      where: { id },
+      include: {
+        usuario: {
+          select: {
+            nome: true,
+            email: true
+          }
+        }
+      }
     })
 
     if (!solicitacao) {
@@ -254,6 +279,14 @@ export async function recusarSolicitacaoPsicologo(req, res) {
       return solicitacaoAtualizada
     })
 
+    await registrarLogAdministrativo({
+      req,
+      acao: "solicitacao_recusada",
+      alvoTipo: "solicitacao_psicologo",
+      alvoId: id,
+      descricao: `Recusou solicitacao de psicologo de ${solicitacao.usuario.nome} (${solicitacao.usuario.email}).`
+    })
+
     return res.json({
       mensagem: "Solicitacao recusada.",
       solicitacao: resultado
@@ -275,8 +308,32 @@ export async function excluirSolicitacaoPsicologo(req, res) {
       return res.status(400).json({ mensagem: "Id invalido." })
     }
 
+    const solicitacao = await prisma.solicitacaoPsicologo.findUnique({
+      where: { id },
+      include: {
+        usuario: {
+          select: {
+            nome: true,
+            email: true
+          }
+        }
+      }
+    })
+
+    if (!solicitacao) {
+      return res.status(404).json({ mensagem: "Solicitacao nao encontrada." })
+    }
+
     await prisma.solicitacaoPsicologo.delete({
       where: { id }
+    })
+
+    await registrarLogAdministrativo({
+      req,
+      acao: "solicitacao_excluida",
+      alvoTipo: "solicitacao_psicologo",
+      alvoId: id,
+      descricao: `Excluiu solicitacao de psicologo de ${solicitacao.usuario.nome} (${solicitacao.usuario.email}).`
     })
 
     return res.json({ mensagem: "Solicitacao excluida com sucesso." })

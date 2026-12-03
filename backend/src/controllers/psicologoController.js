@@ -1,4 +1,5 @@
 import prisma from "../prisma/cliente.js"
+import { registrarLogAdministrativo } from "../services/adminLogService.js"
 
 function tratarErroServidor(res, mensagemPadrao) {
   return (error) => {
@@ -27,7 +28,8 @@ export async function buscarMeuPerfilPsicologo(req, res) {
             id: true,
             nome: true,
             email: true,
-            tipo: true
+            tipo: true,
+            fotoUrl: true
           }
         }
       }
@@ -45,22 +47,25 @@ export async function buscarMeuPerfilPsicologo(req, res) {
 
 export async function atualizarMeuPerfilPsicologo(req, res) {
   try {
-    const { especialidade, experiencia, crp, biografia } = req.body
+    const { especialidade, experiencia, biografia } = req.body
     const fotoUrl = req.file ? `/uploads/${req.file.filename}` : undefined
 
-    if (!especialidade || !experiencia || !crp || !biografia) {
+    if (!especialidade || !experiencia || !biografia) {
       return res.status(400).json({ mensagem: "Preencha todos os campos." })
     }
 
     const dadosPerfil = {
       especialidade,
       experiencia: Number(experiencia),
-      crp,
       biografia
     }
 
     if (fotoUrl) {
       dadosPerfil.fotoUrl = fotoUrl
+      await prisma.usuario.update({
+        where: { id: req.usuario.id },
+        data: { fotoUrl }
+      })
     }
 
     const perfil = await prisma.psicologo.upsert({
@@ -68,6 +73,7 @@ export async function atualizarMeuPerfilPsicologo(req, res) {
       update: dadosPerfil,
       create: {
         ...dadosPerfil,
+        crp: req.body.crp || "",
         usuarioId: req.usuario.id
       },
       include: {
@@ -81,7 +87,8 @@ export async function atualizarMeuPerfilPsicologo(req, res) {
             id: true,
             nome: true,
             email: true,
-            tipo: true
+            tipo: true,
+            fotoUrl: true
           }
         }
       }
@@ -115,13 +122,17 @@ export async function listarPsicologosPublicos(req, res) {
           select: {
             id: true,
             nome: true,
-            email: true
+            email: true,
+            fotoUrl: true
           }
         }
       }
     })
 
-    return res.json(psicologos)
+    return res.json(psicologos.map((psicologo) => ({
+      ...psicologo,
+      fotoUrl: psicologo.usuario.fotoUrl || psicologo.fotoUrl
+    })))
   } catch (error) {
     return tratarErroServidor(res, "Erro ao listar psicologos.")(error)
   }
@@ -155,7 +166,8 @@ export async function buscarPsicologoPublico(req, res) {
           select: {
             id: true,
             nome: true,
-            email: true
+            email: true,
+            fotoUrl: true
           }
         }
       }
@@ -165,7 +177,10 @@ export async function buscarPsicologoPublico(req, res) {
       return res.status(404).json({ mensagem: "Psicologo nao encontrado." })
     }
 
-    return res.json(psicologo)
+    return res.json({
+      ...psicologo,
+      fotoUrl: psicologo.usuario.fotoUrl || psicologo.fotoUrl
+    })
   } catch (error) {
     return tratarErroServidor(res, "Erro ao buscar psicologo.")(error)
   }
@@ -272,6 +287,14 @@ export async function atualizarVisibilidadePsicologo(req, res) {
           }
         }
       }
+    })
+
+    await registrarLogAdministrativo({
+      req,
+      acao: visivel ? "perfil_exibido" : "perfil_ocultado",
+      alvoTipo: "psicologo",
+      alvoId: perfil.id,
+      descricao: `${visivel ? "Exibiu" : "Ocultou"} o perfil de ${perfil.usuario.nome} (${perfil.usuario.email}).`
     })
 
     return res.json({

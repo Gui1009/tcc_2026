@@ -1,11 +1,12 @@
-import { useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Link, Navigate } from "react-router-dom"
-import { ArrowLeft, FileText, Printer } from "lucide-react"
+import { ArrowLeft, Check, FileText, Printer } from "lucide-react"
 import api from "../services/api"
 
 export default function PsicologoRelatorios() {
   const usuario = JSON.parse(localStorage.getItem("usuario"))
   const [paciente, setPaciente] = useState("")
+  const [pacientesAtivos, setPacientesAtivos] = useState([])
   const [titulo, setTitulo] = useState("")
   const [prioridade, setPrioridade] = useState("Media")
   const [conteudo, setConteudo] = useState("")
@@ -14,12 +15,36 @@ export default function PsicologoRelatorios() {
   const [gerando, setGerando] = useState(false)
   const dataAtual = new Date().toLocaleDateString("pt-BR")
 
+  const carregarPacientesAtendidos = useCallback(async () => {
+    try {
+      setErro("")
+      const response = await api.get("/auth/psicologo/pacientes-ativos")
+      const pacientes = response.data
+        .sort((a, b) => a.nome.localeCompare(b.nome))
+
+      setPacientesAtivos(pacientes)
+    } catch (error) {
+      setErro(error.response?.data?.mensagem || "Erro ao carregar pacientes atendidos.")
+    }
+  }, [])
+
+  useEffect(() => {
+    if (["psicologo", "admin"].includes(usuario?.tipo)) {
+      const primeiraCarga = setTimeout(carregarPacientesAtendidos, 0)
+
+      return () => {
+        clearTimeout(primeiraCarga)
+      }
+    }
+
+    return undefined
+  }, [carregarPacientesAtendidos, usuario?.tipo])
+
   if (!usuario || !["psicologo", "admin"].includes(usuario.tipo)) {
     return <Navigate to="/login" />
   }
 
-  async function imprimirRelatorio(e) {
-    e.preventDefault()
+  async function salvarRelatorio({ imprimir = false } = {}) {
     setErro("")
     setMensagem("")
 
@@ -37,15 +62,24 @@ export default function PsicologoRelatorios() {
         conteudo
       })
 
-      setMensagem("Relatorio salvo. A janela de PDF sera aberta.")
-      setTimeout(() => {
-        window.print()
-      }, 100)
+      if (imprimir) {
+        setMensagem("Relatorio salvo. A janela de PDF sera aberta.")
+        setTimeout(() => {
+          window.print()
+        }, 100)
+      } else {
+        setMensagem("Relatorio salvo na plataforma.")
+      }
     } catch (error) {
       setErro(error.response?.data?.mensagem || "Erro ao gerar relatorio.")
     } finally {
       setGerando(false)
     }
+  }
+
+  async function imprimirRelatorio(e) {
+    e.preventDefault()
+    await salvarRelatorio({ imprimir: true })
   }
 
   return (
@@ -71,12 +105,23 @@ export default function PsicologoRelatorios() {
         <form onSubmit={imprimirRelatorio} className="max-w-2xl grid grid-cols-1 gap-4 print:hidden">
           <label>
             <p className="text-sm font-bold text-indigo-600 mb-2">Paciente</p>
-            <input
+            <select
               value={paciente}
               onChange={(e) => setPaciente(e.target.value)}
-              placeholder="Nome do paciente"
               className="w-full border border-indigo-200 rounded-lg px-4 py-3 outline-none"
-            />
+            >
+              <option value="">Selecione um paciente</option>
+              {pacientesAtivos.map((pacienteAtivo) => (
+                <option key={pacienteAtivo.id} value={pacienteAtivo.nome}>
+                  {pacienteAtivo.nome}
+                </option>
+              ))}
+            </select>
+            {pacientesAtivos.length === 0 && (
+              <p className="text-sm text-gray-500 mt-2">
+                Nenhum paciente ativo encontrado.
+              </p>
+            )}
           </label>
 
           <label>
@@ -114,14 +159,25 @@ export default function PsicologoRelatorios() {
             />
           </label>
 
-          <button
-            type="submit"
-            disabled={gerando}
-            className="bg-indigo-600 text-white px-8 py-3 rounded-lg font-bold flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            <Printer size={18} />
-            {gerando ? "Gerando..." : "Gerar PDF"}
-          </button>
+          <div className="flex flex-col sm:flex-row gap-3">
+            <button
+              type="button"
+              onClick={() => salvarRelatorio()}
+              disabled={gerando}
+              className="bg-green-600 text-white px-8 py-3 rounded-lg font-bold flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <Check size={18} />
+              {gerando ? "Salvando..." : "Feito"}
+            </button>
+            <button
+              type="submit"
+              disabled={gerando}
+              className="border border-indigo-300 text-indigo-600 px-8 py-3 rounded-lg font-bold flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <Printer size={18} />
+              {gerando ? "Gerando..." : "Gerar PDF"}
+            </button>
+          </div>
 
           {erro && <p className="text-red-600 font-bold">{erro}</p>}
           {mensagem && <p className="text-green-600 font-bold">{mensagem}</p>}

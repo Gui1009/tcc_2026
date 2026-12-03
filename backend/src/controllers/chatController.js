@@ -1,225 +1,75 @@
 import prisma from "../prisma/cliente.js"
+import { broadcastConversa } from "../websocket/chatSocket.js"
+import { ChatError, enviarMensagemNaConversa, existeAcompanhamentoAceito, exigirConversa, paginaMensagens, participantesConversa, autorMensagem } from "../services/chatService.js"
 
-function tratarErroServidor(res, mensagemPadrao) {
-  return (error) => {
-    if (error.name === "PrismaClientInitializationError") {
-      return res.status(503).json({
-        mensagem: "Banco de dados indisponivel. Verifique se o MySQL esta rodando."
-      })
-    }
-
-    return res.status(500).json({ mensagem: mensagemPadrao })
-  }
+function erro(res, error) {
+  return res.status(error instanceof ChatError ? error.statusCode : 500).json({ mensagem: error instanceof ChatError ? error.message : "Nao foi possivel acessar a conversa. Tente novamente." })
 }
-
-const includeConversa = {
-  pacienteUsuario: {
-    select: {
-      id: true,
-      nome: true,
-      email: true
-    }
-  },
-  psicologo: {
-    include: {
-      usuario: {
-        select: {
-          id: true,
-          nome: true,
-          email: true
-        }
-      }
-    }
-  },
-  mensagens: {
-    orderBy: {
-      criadoEm: "asc"
-    },
-    include: {
-      autorUsuario: {
-        select: {
-          id: true,
-          nome: true,
-          tipo: true
-        }
-      }
-    }
-  }
+function exigirTipo(usuario) {
+  if (!["paciente", "candidato", "psicologo"].includes(usuario.tipo)) throw new ChatError(403, "As mensagens sao privadas entre paciente e psicologo.")
 }
-
-async function usuarioPodeAcessarConversa(req, conversa) {
-  if (req.usuario.tipo === "admin") return true
-  if (conversa.pacienteUsuarioId === req.usuario.id) return true
-
-  const perfil = await prisma.psicologo.findUnique({
-    where: { usuarioId: req.usuario.id },
-    select: { id: true }
-  })
-
-  return perfil?.id === conversa.psicologoId
-}
-
 export async function obterOuCriarConversaComPsicologo(req, res) {
   try {
+    if (!["paciente", "candidato"].includes(req.usuario.tipo)) throw new ChatError(403, "Apenas pacientes podem iniciar uma conversa por aqui.")
     const psicologoId = Number(req.params.psicologoId)
-
-    if (!["paciente", "candidato"].includes(req.usuario.tipo)) {
-      return res.status(403).json({ mensagem: "Apenas pacientes podem iniciar conversa por aqui." })
-    }
-
-    if (!Number.isInteger(psicologoId)) {
-      return res.status(400).json({ mensagem: "Id invalido." })
-    }
-
-    const psicologo = await prisma.psicologo.findFirst({
-      where: {
-        id: psicologoId,
-        visivel: true,
-        usuario: {
-          tipo: "psicologo"
-        }
-      }
-    })
-
-    if (!psicologo) {
-      return res.status(404).json({ mensagem: "Psicologo nao encontrado." })
-    }
-
+    if (!Number.isSafeInteger(psicologoId) || psicologoId < 1) throw new ChatError(400, "Psicologo invalido.")
+    if (!await existeAcompanhamentoAceito({ pacienteUsuarioId: req.usuario.id, psicologoId })) throw new ChatError(403, "O psicologo precisa aceitar seu caso antes de conversar.")
     const conversa = await prisma.conversaChat.upsert({
-      where: {
-        pacienteUsuarioId_psicologoId: {
-          pacienteUsuarioId: req.usuario.id,
-          psicologoId
-        }
-      },
-      update: {},
-      create: {
-        pacienteUsuarioId: req.usuario.id,
-        psicologoId
-      },
-      include: includeConversa
+      where: { pacienteUsuarioId_psicologoId: { pacienteUsuarioId: req.usuario.id, psicologoId } },
+      create: { pacienteUsuarioId: req.usuario.id, psicologoId }, update: {}, include: participantesConversa
     })
-
-    return res.json(conversa)
-  } catch (error) {
-    return tratarErroServidor(res, "Erro ao abrir conversa.")(error)
-  }
+    return res.json({ ...conversa, ...await paginaMensagens(conversa.id) })
+  } catch (error) { return erro(res, error) }
 }
-
 export async function buscarConversa(req, res) {
   try {
-    const id = Number(req.params.id)
-
-    if (!Number.isInteger(id)) {
-      return res.status(400).json({ mensagem: "Id invalido." })
-    }
-
-    const conversa = await prisma.conversaChat.findUnique({
-      where: { id },
-      include: includeConversa
-    })
-
-    if (!conversa) {
-      return res.status(404).json({ mensagem: "Conversa nao encontrada." })
-    }
-
-    const permitido = await usuarioPodeAcessarConversa(req, conversa)
-
-    if (!permitido) {
-      return res.status(403).json({ mensagem: "Voce nao pode acessar esta conversa." })
-    }
-
-    return res.json(conversa)
-  } catch (error) {
-    return tratarErroServidor(res, "Erro ao buscar conversa.")(error)
-  }
+    const conversa = await exigirConversa(req.usuario, Number(req.params.id))
+    return res.json({ ...conversa, ...await paginaMensagens(conversa.id) })
+  } catch (error) { return erro(res, error) }
 }
-
+export async function buscarMensagens(req, res) {
+  try {
+    const conversa = await exigirConversa(req.usuario, Number(req.params.id))
+    return res.json(await paginaMensagens(conversa.id, {
+      antesId: req.query.antesId === undefined ? undefined : Number(req.query.antesId),
+      aposId: req.query.aposId === undefined ? undefined : Number(req.query.aposId)
+    }))
+  } catch (error) { return erro(res, error) }
+}
+export async function marcarLidas(req, res) {
+  try {
+    const conversa = await exigirConversa(req.usuario, Number(req.params.id))
+    const ateId = Number(req.body?.ateId)
+    if (!Number.isSafeInteger(ateId) || ateId < 1) throw new ChatError(400, "Mensagem invalida.")
+    const alvo = await prisma.mensagemChat.findFirst({ where: { id: ateId, conversaId: conversa.id } })
+    if (!alvo) throw new ChatError(400, "Mensagem nao pertence a conversa.")
+    await prisma.mensagemChat.updateMany({ where: { conversaId: conversa.id, id: { lte: ateId }, autorUsuarioId: { not: req.usuario.id }, lidaEm: null }, data: { lidaEm: new Date(), pushEnviado: true } })
+    return res.sendStatus(204)
+  } catch (error) { return erro(res, error) }
+}
 export async function listarConversas(req, res) {
   try {
-    let where = {}
-
-    if (["paciente", "candidato"].includes(req.usuario.tipo)) {
-      where = { pacienteUsuarioId: req.usuario.id }
+    exigirTipo(req.usuario)
+    const paciente = ["paciente", "candidato"].includes(req.usuario.tipo)
+    // Filter membership and accepted care in SQL; no message content goes to administrators.
+    const where = {
+      ...(paciente ? { pacienteUsuarioId: req.usuario.id } : { psicologo: { usuarioId: req.usuario.id } })
     }
-
-    if (req.usuario.tipo === "psicologo") {
-      const perfil = await prisma.psicologo.findUnique({
-        where: { usuarioId: req.usuario.id },
-        select: { id: true }
-      })
-
-      if (!perfil) {
-        return res.status(404).json({ mensagem: "Perfil de psicologo nao encontrado." })
-      }
-
-      where = { psicologoId: perfil.id }
-    }
-
-    const conversas = await prisma.conversaChat.findMany({
-      where,
-      orderBy: {
-        atualizadoEm: "desc"
-      },
-      include: includeConversa
-    })
-
-    return res.json(conversas)
-  } catch (error) {
-    return tratarErroServidor(res, "Erro ao listar conversas.")(error)
-  }
+    const casos = await prisma.casoPsicologico.findMany({ where: { status: "aceito", ...(paciente ? { pacienteUsuarioId: req.usuario.id } : { psicologo: { usuarioId: req.usuario.id } }) }, select: { pacienteUsuarioId: true, psicologoId: true } })
+    where.OR = casos.map(c => ({ pacienteUsuarioId: c.pacienteUsuarioId, psicologoId: c.psicologoId }))
+    if (!casos.length) return res.json([])
+    const conversas = await prisma.conversaChat.findMany({ where, orderBy: { atualizadoEm: "desc" }, include: {
+      ...participantesConversa,
+      mensagens: { orderBy: { id: "desc" }, take: 1, include: autorMensagem },
+      _count: { select: { mensagens: { where: { autorUsuarioId: { not: req.usuario.id }, lidaEm: null } } } }
+    } })
+    return res.json(conversas.map(({ _count, ...c }) => ({ ...c, naoLidas: _count.mensagens })))
+  } catch (error) { return erro(res, error) }
 }
-
 export async function enviarMensagem(req, res) {
   try {
-    const conversaId = Number(req.params.id)
-    const { texto } = req.body
-
-    if (!Number.isInteger(conversaId)) {
-      return res.status(400).json({ mensagem: "Id invalido." })
-    }
-
-    if (!texto?.trim()) {
-      return res.status(400).json({ mensagem: "Digite uma mensagem." })
-    }
-
-    const conversa = await prisma.conversaChat.findUnique({
-      where: { id: conversaId }
-    })
-
-    if (!conversa) {
-      return res.status(404).json({ mensagem: "Conversa nao encontrada." })
-    }
-
-    const permitido = await usuarioPodeAcessarConversa(req, conversa)
-
-    if (!permitido) {
-      return res.status(403).json({ mensagem: "Voce nao pode enviar mensagem nesta conversa." })
-    }
-
-    await prisma.mensagemChat.create({
-      data: {
-        texto,
-        conversaId,
-        autorUsuarioId: req.usuario.id
-      }
-    })
-
-    await prisma.conversaChat.update({
-      where: { id: conversaId },
-      data: {}
-    })
-
-    const conversaAtualizada = await prisma.conversaChat.findUnique({
-      where: { id: conversaId },
-      include: includeConversa
-    })
-
-    return res.status(201).json({
-      mensagem: "Mensagem enviada.",
-      conversa: conversaAtualizada
-    })
-  } catch (error) {
-    return tratarErroServidor(res, "Erro ao enviar mensagem.")(error)
-  }
+    const resultado = await enviarMensagemNaConversa({ conversaId: Number(req.params.id), texto: req.body?.texto, clientId: req.body?.clientId, usuario: req.usuario })
+    if (resultado.nova) broadcastConversa(resultado.conversa).catch(() => {})
+    return res.status(resultado.nova ? 201 : 200).json({ mensagem: resultado.mensagem })
+  } catch (error) { return erro(res, error) }
 }

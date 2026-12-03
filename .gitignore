@@ -38,3 +38,6 @@ backend/uploads/*
 *.njsproj
 *.sln
 *.sw?
+# Arquivos temporarios de revisao e geracao
+/tmp/
+/output/

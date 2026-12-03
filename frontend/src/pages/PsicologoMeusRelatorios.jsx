@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react"
 import { Link, Navigate } from "react-router-dom"
-import { ArrowLeft, Download, Edit3, FileArchive, Search, Trash2 } from "lucide-react"
+import { ArrowLeft, Download, Edit3, FileArchive, Save, Search, Trash2, X } from "lucide-react"
 import api from "../services/api"
+import EmptyState from "../components/EmptyState"
 
 function formatarData(data) {
   return new Date(data).toLocaleDateString("pt-BR")
@@ -14,7 +15,15 @@ export default function PsicologoMeusRelatorios() {
   const [buscaData, setBuscaData] = useState("")
   const [buscaPrioridade, setBuscaPrioridade] = useState("")
   const [erro, setErro] = useState("")
+  const [mensagem, setMensagem] = useState("")
   const [acaoCarregando, setAcaoCarregando] = useState(null)
+  const [relatorioEditando, setRelatorioEditando] = useState(null)
+  const [formEdicao, setFormEdicao] = useState({
+    paciente: "",
+    titulo: "",
+    prioridade: "Media",
+    conteudo: ""
+  })
   const relatoriosFiltrados = relatorios.filter((relatorio) => {
     const nomeConfere = relatorio.paciente
       .toLowerCase()
@@ -91,30 +100,48 @@ export default function PsicologoMeusRelatorios() {
     }
   }
 
-  async function editarRelatorio(relatorioEditado) {
-    const paciente = window.prompt("Nome do paciente", relatorioEditado.paciente)
-    const titulo = window.prompt("Titulo do relatorio", relatorioEditado.titulo)
-    const prioridade = window.prompt("Prioridade: Baixa, Media, Alta ou Urgente", relatorioEditado.prioridade)
-    const conteudo = window.prompt("Conteudo do relatorio", relatorioEditado.conteudo)
-    const prioridadesPermitidas = ["Baixa", "Media", "Alta", "Urgente"]
+  function abrirEdicao(relatorio) {
+    setErro("")
+    setMensagem("")
+    setRelatorioEditando(relatorio)
+    setFormEdicao({
+      paciente: relatorio.paciente,
+      titulo: relatorio.titulo,
+      prioridade: relatorio.prioridade,
+      conteudo: relatorio.conteudo
+    })
+  }
 
-    if (!paciente || !titulo || !prioridade || !conteudo) {
-      return
-    }
+  function fecharEdicao() {
+    setRelatorioEditando(null)
+    setFormEdicao({
+      paciente: "",
+      titulo: "",
+      prioridade: "Media",
+      conteudo: ""
+    })
+  }
 
-    if (!prioridadesPermitidas.includes(prioridade)) {
-      setErro("Prioridade invalida. Use Baixa, Media, Alta ou Urgente.")
+  async function salvarEdicao(e) {
+    e.preventDefault()
+    setErro("")
+    setMensagem("")
+
+    if (!formEdicao.paciente.trim() || !formEdicao.titulo.trim() || !formEdicao.conteudo.trim()) {
+      setErro("Preencha paciente, titulo e conteudo.")
       return
     }
 
     try {
-      setAcaoCarregando(`editar-${relatorioEditado.id}`)
-      await api.put(`/auth/psicologo/relatorios/${relatorioEditado.id}`, {
-        paciente,
-        titulo,
-        conteudo,
-        prioridade
+      setAcaoCarregando(`editar-${relatorioEditando.id}`)
+      await api.put(`/auth/psicologo/relatorios/${relatorioEditando.id}`, {
+        paciente: formEdicao.paciente,
+        titulo: formEdicao.titulo,
+        conteudo: formEdicao.conteudo,
+        prioridade: formEdicao.prioridade
       })
+      setMensagem("Relatorio atualizado com sucesso.")
+      fecharEdicao()
       await carregarRelatorios()
     } catch (error) {
       setErro(error.response?.data?.mensagem || "Erro ao editar relatorio.")
@@ -144,6 +171,7 @@ export default function PsicologoMeusRelatorios() {
 
       <section className="p-6 sm:p-10">
         {erro && <p className="text-red-600 font-bold mb-4">{erro}</p>}
+        {mensagem && <p className="text-green-600 font-bold mb-4">{mensagem}</p>}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-8">
           <label className="border border-indigo-200 rounded-lg px-4 py-3 flex items-center gap-3">
@@ -183,10 +211,14 @@ export default function PsicologoMeusRelatorios() {
         </div>
 
         {relatoriosFiltrados.length === 0 && (
-          <p className="text-gray-600 font-bold">Nenhum relatorio encontrado.</p>
+          <EmptyState
+            icon={FileArchive}
+            titulo="Nenhum relatorio encontrado"
+            texto="Os relatorios salvos aparecem aqui para baixar, editar ou apagar."
+          />
         )}
 
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 mt-5">
           {relatoriosFiltrados.map((relatorio) => (
             <article key={relatorio.id} className="border border-indigo-100 rounded-lg p-5">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -212,7 +244,7 @@ export default function PsicologoMeusRelatorios() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => editarRelatorio(relatorio)}
+                  onClick={() => abrirEdicao(relatorio)}
                   disabled={acaoCarregando === `editar-${relatorio.id}`}
                   className="bg-indigo-600 text-white px-4 py-2 rounded-lg font-bold flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
@@ -233,6 +265,89 @@ export default function PsicologoMeusRelatorios() {
           ))}
         </div>
       </section>
+
+      {relatorioEditando && (
+        <div className="fixed inset-0 bg-black/40 p-4 flex items-center justify-center">
+          <form onSubmit={salvarEdicao} className="bg-white rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6">
+            <div className="flex items-start justify-between gap-4 mb-6">
+              <div>
+                <h2 className="text-2xl font-bold text-indigo-600">Editar relatorio</h2>
+                <p className="text-gray-600">Atualize as informacoes salvas na plataforma.</p>
+              </div>
+              <button
+                type="button"
+                onClick={fecharEdicao}
+                className="border border-indigo-200 text-indigo-600 p-2 rounded-lg"
+                title="Fechar"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4">
+              <label>
+                <p className="text-sm font-bold text-indigo-600 mb-2">Paciente</p>
+                <input
+                  value={formEdicao.paciente}
+                  onChange={(e) => setFormEdicao((form) => ({ ...form, paciente: e.target.value }))}
+                  className="w-full border border-indigo-200 rounded-lg px-4 py-3 outline-none"
+                />
+              </label>
+
+              <label>
+                <p className="text-sm font-bold text-indigo-600 mb-2">Titulo</p>
+                <input
+                  value={formEdicao.titulo}
+                  onChange={(e) => setFormEdicao((form) => ({ ...form, titulo: e.target.value }))}
+                  className="w-full border border-indigo-200 rounded-lg px-4 py-3 outline-none"
+                />
+              </label>
+
+              <label>
+                <p className="text-sm font-bold text-indigo-600 mb-2">Prioridade</p>
+                <select
+                  value={formEdicao.prioridade}
+                  onChange={(e) => setFormEdicao((form) => ({ ...form, prioridade: e.target.value }))}
+                  className="w-full border border-indigo-200 rounded-lg px-4 py-3 outline-none"
+                >
+                  <option value="Baixa">Baixa</option>
+                  <option value="Media">Media</option>
+                  <option value="Alta">Alta</option>
+                  <option value="Urgente">Urgente</option>
+                </select>
+              </label>
+
+              <label>
+                <p className="text-sm font-bold text-indigo-600 mb-2">Conteudo</p>
+                <textarea
+                  rows={8}
+                  value={formEdicao.conteudo}
+                  onChange={(e) => setFormEdicao((form) => ({ ...form, conteudo: e.target.value }))}
+                  className="w-full border border-indigo-200 rounded-lg px-4 py-3 outline-none resize-none"
+                />
+              </label>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3 mt-6">
+              <button
+                type="submit"
+                disabled={acaoCarregando === `editar-${relatorioEditando.id}`}
+                className="bg-indigo-600 text-white px-6 py-3 rounded-lg font-bold flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                <Save size={18} />
+                {acaoCarregando === `editar-${relatorioEditando.id}` ? "Salvando..." : "Salvar alteracoes"}
+              </button>
+              <button
+                type="button"
+                onClick={fecharEdicao}
+                className="border border-indigo-300 text-indigo-600 px-6 py-3 rounded-lg font-bold flex items-center justify-center"
+              >
+                Cancelar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </main>
   )
 }

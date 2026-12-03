@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react"
 import { Link, Navigate, useParams } from "react-router-dom"
-import { FileText, User } from "lucide-react"
+import { FileText } from "lucide-react"
 import api from "../services/api"
+import LoadingState from "../components/LoadingState"
+import UserAvatar from "../components/UserAvatar"
 
 export default function DescricaoCaso() {
   const usuario = JSON.parse(localStorage.getItem("usuario"))
@@ -37,7 +39,7 @@ export default function DescricaoCaso() {
   }
 
   if (!psicologo) {
-    return null
+    return <LoadingState texto="Carregando psicologo..." />
   }
 
   async function enviarCaso(e) {
@@ -77,7 +79,7 @@ export default function DescricaoCaso() {
 
       <section className="p-6 sm:p-10 max-w-3xl">
         <div className="flex items-center gap-4 mb-8 text-indigo-600">
-          <User />
+          <UserAvatar usuario={{ ...psicologo.usuario, fotoUrl: psicologo.fotoUrl }} size={42} />
           <h2 className="text-2xl font-bold">{psicologo.usuario.nome}</h2>
         </div>
 

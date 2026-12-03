@@ -1,8 +1,15 @@
 import bcrypt from "bcrypt"
 import jwt from "jsonwebtoken"
 import prisma from "../prisma/cliente.js"
+import { registrarLogAdministrativo } from "../services/adminLogService.js"
+import { emailValido, textoValido } from "../utils/validacao.js"
 
 const TIPOS_USUARIO = ["paciente", "candidato", "psicologo", "admin"]
+const ADMIN_IMUTAVEL_EMAIL = "admin@teste.com"
+
+function usuarioImutavel(usuario) {
+  return usuario?.email === ADMIN_IMUTAVEL_EMAIL
+}
 
 function tratarErroServidor(res, mensagemPadrao) {
   return (error) => {
@@ -32,6 +39,10 @@ export async function cadastrar(req, res) {
       return res.status(400).json({ mensagem: "Preencha todos os campos." })
     }
 
+    if (!textoValido(nome, { min: 2, max: 120 }) || !emailValido(email) || !textoValido(senha, { min: 6, max: 72 })) {
+      return res.status(400).json({ mensagem: "Informe nome, e-mail e senha validos." })
+    }
+
     const usuarioExiste = await prisma.usuario.findUnique({
       where: { email }
     })
@@ -57,7 +68,8 @@ export async function cadastrar(req, res) {
         id: usuario.id,
         nome: usuario.nome,
         email: usuario.email,
-        tipo: usuario.tipo
+        tipo: usuario.tipo,
+        fotoUrl: usuario.fotoUrl
       }
     })
   } catch (error) {
@@ -71,6 +83,10 @@ export async function login(req, res) {
 
     if (!email || !senha) {
       return res.status(400).json({ mensagem: "Informe e-mail e senha." })
+    }
+
+    if (!emailValido(email) || !textoValido(senha, { min: 1, max: 72 })) {
+      return res.status(400).json({ mensagem: "Informe e-mail e senha validos." })
     }
 
     const usuario = await prisma.usuario.findUnique({
@@ -115,6 +131,7 @@ export async function listarUsuarios(req, res) {
         nome: true,
         email: true,
         tipo: true,
+        fotoUrl: true,
         psicologo: {
           select: {
             id: true,
@@ -124,7 +141,10 @@ export async function listarUsuarios(req, res) {
       }
     })
 
-    return res.json(usuarios)
+    return res.json(usuarios.map((usuario) => ({
+      ...usuario,
+      imutavel: usuarioImutavel(usuario)
+    })))
   } catch (error) {
     return tratarErroServidor(res, "Erro ao listar usuarios.")(error)
   }
@@ -143,6 +163,21 @@ export async function atualizarUsuario(req, res) {
       return res.status(400).json({ mensagem: "Tipo de usuario invalido." })
     }
 
+    const usuarioAtual = await prisma.usuario.findUnique({
+      where: { id },
+      select: {
+        email: true
+      }
+    })
+
+    if (!usuarioAtual) {
+      return res.status(404).json({ mensagem: "Usuario nao encontrado." })
+    }
+
+    if (usuarioImutavel(usuarioAtual)) {
+      return res.status(403).json({ mensagem: "Este administrador principal nao pode ser alterado." })
+    }
+
     const data = {}
 
     if (tipo) data.tipo = tipo
@@ -159,8 +194,17 @@ export async function atualizarUsuario(req, res) {
         id: true,
         nome: true,
         email: true,
-        tipo: true
+        tipo: true,
+        fotoUrl: true
       }
+    })
+
+    await registrarLogAdministrativo({
+      req,
+      acao: "usuario_atualizado",
+      alvoTipo: "usuario",
+      alvoId: usuario.id,
+      descricao: `Atualizou usuario ${usuario.nome} (${usuario.email}) para tipo ${usuario.tipo}.`
     })
 
     return res.json({
@@ -190,6 +234,108 @@ export async function excluirUsuario(req, res) {
 
     if (req.usuario?.id === id) {
       return res.status(400).json({ mensagem: "Voce nao pode excluir seu proprio usuario." })
+    }
+
+    const usuarioAtual = await prisma.usuario.findUnique({
+      where: { id },
+      select: {
+        email: true
+      }
+    })
+
+    if (!usuarioAtual) {
+      return res.status(404).json({ mensagem: "Usuario nao encontrado." })
+    }
+
+    if (usuarioImutavel(usuarioAtual)) {
+      return res.status(403).json({ mensagem: "Este administrador principal nao pode ser excluido." })
+    }
+
+    const usuarioExcluido = await prisma.usuario.findUnique({
+      where: { id },
+      select: {
+        nome: true,
+        email: true,
+        tipo: true,
+        psicologo: {
+          select: {
+            id: true
+          }
+        }
+      }
+    })
+
+    const psicologoId = usuarioExcluido.psicologo?.id
+    const [
+      casosPaciente,
+      conversasPaciente,
+      mensagensAutor,
+      casosPsicologo,
+      conversasPsicologo,
+      relatoriosPsicologo,
+      agendamentos
+    ] = await Promise.all([
+      prisma.casoPsicologico.count({ where: { pacienteUsuarioId: id } }),
+      prisma.conversaChat.count({ where: { pacienteUsuarioId: id } }),
+      prisma.mensagemChat.count({ where: { autorUsuarioId: id } }),
+      psicologoId ? prisma.casoPsicologico.count({ where: { psicologoId } }) : 0,
+      psicologoId ? prisma.conversaChat.count({ where: { psicologoId } }) : 0,
+      psicologoId ? prisma.relatorioPsicologico.count({ where: { psicologoId } }) : 0,
+      prisma.agendamento.count({ where: { OR: [{ pacienteUsuarioId: id }, ...(psicologoId ? [{ psicologoId }] : [])] } })
+    ])
+    const possuiHistoricoClinico = [
+      casosPaciente,
+      conversasPaciente,
+      mensagensAutor,
+      casosPsicologo,
+      conversasPsicologo,
+      relatoriosPsicologo,
+      agendamentos
+    ].some((total) => total > 0)
+
+    if (possuiHistoricoClinico) {
+      const senhaAnonima = await bcrypt.hash(`${Date.now()}-${id}`, 10)
+
+      await prisma.$transaction(async (tx) => {
+        await tx.inscricaoPush.deleteMany({ where: { usuarioId: id } })
+        await tx.agendamento.updateMany({
+          where: { status: "agendado", data: { gt: new Date() }, OR: [{ pacienteUsuarioId: id }, ...(psicologoId ? [{ psicologoId }] : [])] },
+          data: { status: "cancelado", slotPaciente: null, slotPsicologo: null }
+        })
+        await tx.usuario.update({
+          where: { id },
+          data: {
+            nome: "Usuario removido",
+            email: `usuario-removido-${id}@historico.local`,
+            senha: senhaAnonima,
+            fotoUrl: null
+          }
+        })
+
+        if (psicologoId) {
+          await tx.psicologo.update({
+            where: { id: psicologoId },
+            data: {
+              visivel: false,
+              fotoUrl: null
+            }
+          })
+        }
+
+        await tx.solicitacaoPsicologo.deleteMany({
+          where: { usuarioId: id }
+        })
+      })
+
+      await registrarLogAdministrativo({
+        req,
+        acao: "usuario_anonimizado",
+        alvoTipo: "usuario",
+        alvoId: id,
+        descricao: `Anonimizou usuario ${usuarioExcluido.nome} (${usuarioExcluido.email}) preservando casos, conversas e relatorios.`
+      })
+
+      return res.json({ mensagem: "Usuario removido da plataforma e historico clinico preservado." })
     }
 
     await prisma.$transaction(async (tx) => {
@@ -276,6 +422,14 @@ export async function excluirUsuario(req, res) {
       await tx.usuario.delete({
         where: { id }
       })
+    })
+
+    await registrarLogAdministrativo({
+      req,
+      acao: "usuario_excluido",
+      alvoTipo: "usuario",
+      alvoId: id,
+      descricao: `Excluiu usuario ${usuarioExcluido.nome} (${usuarioExcluido.email}) do tipo ${usuarioExcluido.tipo}.`
     })
 
     return res.json({ mensagem: "Usuario excluido com sucesso." })
